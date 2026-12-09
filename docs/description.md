@@ -10,7 +10,7 @@ The Flipper picks its move before the countdown starts, so it never sees yours. 
 - **OK**: throw. Rock, Paper, Scissors, Shoot, with a beep on each beat
 - **Up**: settings, the level and the match length
 - **Down**: your stats, including how often the Flipper read you and the move you play most
-- **Hold OK** on the stats screen: reset the stats, and make the Flipper forget you
+- **Hold OK twice** on the stats screen: reset the stats, and make the Flipper forget you
 - **Back**: leave a screen, or quit
 
 The LED shows each round: green you won, red you lost, blue a draw.

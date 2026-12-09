@@ -14,7 +14,7 @@ Catalog (Games), or build it yourself (below).
 | Up | settings: the level (Easy, Normal, Hard) and the match length (first to 3, 5 or 10), kept for next time |
 | OK | throw: "Rock… Paper… Scissors… Shoot!", with a beep per beat and a buzz on Shoot |
 | Down | stats (rounds, matches, best win streak, how often the Flipper read you, the move you play most) |
-| Hold OK on the stats screen | reset the stats, and make the Flipper forget what it learned about you |
+| Hold OK twice on the stats screen | reset the stats, and make the Flipper forget what it learned about you |
 | Back | leave a screen, or close the game |
 
 The LED shows the round: green you won, red you lost, blue a draw. When the Flipper

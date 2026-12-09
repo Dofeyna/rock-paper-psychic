@@ -37,7 +37,7 @@ static int8_t most_common(const uint16_t counts[MoveCount]) {
 
 // Count one more; halve the row when it gets large, so old habits fade and the
 // counts never overflow, even over months of games.
-static void bump(uint16_t counts[MoveCount], int8_t m) {
+static void bump(uint16_t counts[MoveCount], int m) {
     if(++counts[m] < 1000) return;
     for(int i = 0; i < MoveCount; i++) counts[i] /= 2;
 }
@@ -46,6 +46,15 @@ void brain_reset(Brain* b) {
     memset(b, 0, sizeof(*b));
     b->magic = BRAIN_MAGIC;
     brain_new_session(b);
+}
+
+bool brain_valid(const Brain* b) {
+    if(b->magic != BRAIN_MAGIC) return false;
+    // A score is a fading sum of +1 and -0.5: it stays between -1/0.3 and 1/0.15.
+    for(int i = 0; i < PredCount; i++)
+        for(int r = 0; r < ROTATIONS; r++)
+            if(!(b->score[i][r] >= -10.0f && b->score[i][r] <= 10.0f)) return false;
+    return true;
 }
 
 void brain_new_session(Brain* b) {
@@ -133,13 +142,13 @@ void brain_learn(Brain* b, Move you, Move flipper) {
             b->score[i][r] = b->score[i][r] * 0.85f + (right ? 1.0f : -0.5f);
         }
     }
-    bump(b->freq, you);
-    if(b->last1 >= 0) bump(b->after1[b->last1], you);
-    if(b->last2 >= 0) bump(b->after2[b->last2][b->last1], you);
-    if(b->last_outcome >= 0) bump(b->shift[b->last_outcome], (you - b->last1 + MoveCount) % MoveCount);
+    bump(b->freq, (int)you);
+    if(b->last1 >= 0) bump(b->after1[b->last1], (int)you);
+    if(b->last2 >= 0) bump(b->after2[b->last2][b->last1], (int)you);
+    if(b->last_outcome >= 0) bump(b->shift[b->last_outcome], ((int)you - b->last1 + MoveCount) % MoveCount);
     b->last2 = b->last1;
-    b->last1 = you;
-    b->flipper_last = flipper;
-    b->last_outcome = outcome_of(you, flipper);
+    b->last1 = (int8_t)you;
+    b->flipper_last = (int8_t)flipper;
+    b->last_outcome = (int8_t)outcome_of(you, flipper);
     memset(b->guess, -1, sizeof(b->guess));
 }

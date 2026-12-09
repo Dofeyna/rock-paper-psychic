@@ -54,6 +54,8 @@ static inline Outcome outcome_of(Move you, Move flipper) {
 }
 
 void brain_reset(Brain* b); // forget everything
+// A saved brain is usable: the right magic and sane scores (not NaN, not huge).
+bool brain_valid(const Brain* b);
 void brain_new_session(Brain* b); // keep what it learned, forget the last moves
 Move brain_choose(Brain* b, Level level);
 // The move it expected from you this round, or -1 if it played at random.

@@ -55,19 +55,22 @@ typedef struct {
     uint32_t target; // index into targets[]; added in 1.2
 } Stats;
 
-// Did a file of n bytes include this field? (Older versions wrote shorter files.)
-#define HAS_FIELD(n, field) ((n) >= offsetof(Stats, field) + sizeof(((Stats*)0)->field))
+// New players start on Normal, first to 3.
+static void stats_defaults(Stats* s) {
+    memset(s, 0, sizeof(*s));
+    s->level = LevelNormal;
+}
 
 static void stats_load(Stats* s) {
-    memset(s, 0, sizeof(*s));
+    stats_defaults(s);
     Storage* storage = furi_record_open(RECORD_STORAGE);
     File* f = storage_file_alloc(storage);
     if(storage_file_open(f, STATS_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
-        Stats tmp = {0};
+        // Older versions wrote shorter files: the fields they lack keep their defaults.
+        Stats tmp;
+        stats_defaults(&tmp);
         size_t n = storage_file_read(f, &tmp, sizeof(tmp));
         if(n >= offsetof(Stats, level) && tmp.magic == STATS_MAGIC) *s = tmp;
-        if(!HAS_FIELD(n, level)) s->level = LevelNormal;
-        if(!HAS_FIELD(n, target)) s->target = 0;
     }
     storage_file_close(f);
     storage_file_free(f);
@@ -94,7 +97,7 @@ static void brain_load(Brain* b) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     File* f = storage_file_alloc(storage);
     bool ok = storage_file_open(f, BRAIN_PATH, FSAM_READ, FSOM_OPEN_EXISTING) &&
-              storage_file_read(f, b, sizeof(*b)) == sizeof(*b) && b->magic == BRAIN_MAGIC;
+              storage_file_read(f, b, sizeof(*b)) == sizeof(*b) && brain_valid(b);
     storage_file_close(f);
     storage_file_free(f);
     furi_record_close(RECORD_STORAGE);
@@ -135,6 +138,8 @@ typedef struct {
     uint32_t tick; // counts TICK_MS ticks; drives the animations
     uint32_t countdown_start;
     bool read_you; // the Flipper saw this round's move coming
+    bool save; // stats or brain changed: write them once the screen is updated
+    bool confirm_reset; // OK was held once on the stats screen
     char tell[32]; // ...and why, for the result screen
     Stats stats;
     Brain brain;
@@ -294,7 +299,7 @@ static void draw_stats(Canvas* canvas, const Game* g) {
     if(seen) snprintf(buf, sizeof(buf), "%s %lu%%", move_names[fav], f[fav] * 100 / seen);
     else snprintf(buf, sizeof(buf), "-");
     canvas_draw_str_aligned(canvas, 127, 54, AlignRight, AlignBottom, buf);
-    canvas_draw_str_aligned(canvas, 64, 63, AlignCenter, AlignBottom, "Hold OK: forget everything");
+    canvas_draw_str_aligned(canvas, 64, 63, AlignCenter, AlignBottom, g->confirm_reset ? "Hold OK again to confirm" : "Hold OK: forget everything");
 }
 
 static void draw_settings(Canvas* canvas, const Game* g) {
@@ -396,8 +401,7 @@ static void reveal(Game* g) {
     if(g->you_score == g->target) g->stats.match_wins++;
     if(g->flipper_score == g->target) g->stats.match_losses++;
     g->screen = ScreenResult;
-    stats_save(&g->stats);
-    brain_save(&g->brain);
+    g->save = true;
 }
 
 static void on_tick(Game* g) {
@@ -414,17 +418,23 @@ static void on_tick(Game* g) {
 // Returns false when the app should close.
 static bool on_input(Game* g, const InputEvent* in) {
     if(in->type == InputTypeLong && in->key == InputKeyOk && g->screen == ScreenStats) {
-        // Forget the stats and everything it learned about you; keep the settings.
+        // The first hold only asks; the second forgets the stats and everything it
+        // learned about you, keeping the settings.
+        if(!g->confirm_reset) {
+            g->confirm_reset = true;
+            notification_message(g->notify, &sequence_single_vibro);
+            return true;
+        }
+        g->confirm_reset = false;
         uint32_t level = g->stats.level, target = g->stats.target;
         memset(&g->stats, 0, sizeof(g->stats));
         g->stats.magic = STATS_MAGIC;
         g->stats.level = level;
         g->stats.target = target;
         g->streak = 0;
-        stats_save(&g->stats);
         brain_reset(&g->brain);
-        brain_save(&g->brain);
-        notification_message(g->notify, &sequence_single_vibro);
+        g->save = true;
+        notification_message(g->notify, &sequence_double_vibro);
         return true;
     }
     if(in->type != InputTypeShort && in->type != InputTypeRepeat) return true;
@@ -450,12 +460,14 @@ static bool on_input(Game* g, const InputEvent* in) {
         if(in->key == InputKeyBack) g->screen = ScreenPick; // chicken out
         break;
     case ScreenResult:
-        if(in->key == InputKeyOk || in->key == InputKeyBack) {
+        // Short presses only: a held OK must not race past the match-over screen.
+        if(in->type == InputTypeShort && (in->key == InputKeyOk || in->key == InputKeyBack)) {
             bool over = g->you_score == g->target || g->flipper_score == g->target;
             g->screen = over ? ScreenMatchOver : ScreenPick;
         }
         break;
     case ScreenMatchOver:
+        if(in->type != InputTypeShort) break;
         if(in->key == InputKeyOk) new_match(g);
         else if(in->key == InputKeyDown) {
             new_match(g);
@@ -464,6 +476,8 @@ static bool on_input(Game* g, const InputEvent* in) {
         break;
     case ScreenStats:
         if(in->key == InputKeyBack || in->key == InputKeyUp) g->screen = ScreenPick;
+        // Any other button cancels a reset (OK repeats while it is held: those don't).
+        if(in->key != InputKeyOk) g->confirm_reset = false;
         break;
     case ScreenSettings:
         if(in->key == InputKeyUp || in->key == InputKeyDown) {
@@ -477,9 +491,9 @@ static bool on_input(Game* g, const InputEvent* in) {
                 // Nothing played yet: the new length applies now.
                 if(!g->you_score && !g->flipper_score) g->target = targets[g->stats.target];
             }
-            stats_save(&g->stats);
         } else if(in->key == InputKeyBack || in->key == InputKeyOk) {
             g->screen = ScreenPick;
+            g->save = true;
         }
         break;
     }
@@ -516,7 +530,16 @@ int32_t rps_app(void* p) {
         else running = on_input(g, &e.input);
         furi_mutex_release(g->mutex);
         view_port_update(vp);
+        // Only this thread changes the stats and the brain, so it can write them
+        // without the lock, and the screen does not wait for the SD card.
+        if(g->save) {
+            g->save = false;
+            stats_save(&g->stats);
+            brain_save(&g->brain);
+        }
     }
+    // Closed from the settings screen (loader close): keep the settings.
+    if(g->screen == ScreenSettings) stats_save(&g->stats);
 
     furi_thread_set_signal_callback(furi_thread_get_current(), NULL, NULL);
     furi_timer_stop(timer);

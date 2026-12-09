@@ -1,6 +1,6 @@
 // Plays the Flipper's brain against simulated players, on the computer.
 //   cc -O2 -I.. ../brain.c sim.c -o /tmp/rps_sim && /tmp/rps_sim    (from tests/)
-// Or: make -C games/rock_paper_psychic/tests  (from the repo root)
+// Or: make -C tests  (from the repo root)
 // Prints, for each player and level, how often the Flipper wins, loses and draws.
 // Against truly random play nothing can do better than 1/3 each; against a habit
 // the Flipper should win far more than it loses.
@@ -94,13 +94,13 @@ int main(void) {
                     else if(o == Win) lo++;
                     else d++;
                     brain_learn(&b, y, f);
-                    h.you_last = y;
-                    h.flipper_last = f;
+                    h.you_last = (int)y;
+                    h.flipper_last = (int)f;
                     h.counts[y]++;
                 }
             }
             double n = (double)rounds * games / 100;
-            printf("  %4.0f%% /%4.0f%% /%4.0f%%", w / n, lo / n, d / n);
+            printf("  %4.0f%% /%4.0f%% /%4.0f%%", (double)w / n, (double)lo / n, (double)d / n);
         }
         printf("\n");
     }

@@ -1,3 +1,6 @@
+v1.4:
+New players start on Normal. Holding OK no longer skips the match-over screen. Resetting the stats asks you to hold OK twice. Saving no longer pauses the screen.
+
 v1.3:
 First release in the Flipper Apps Catalog, as Rock Paper Psychic. It quits when asked to by the system (loader close).
 
