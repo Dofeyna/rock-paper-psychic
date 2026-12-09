@@ -1,0 +1,30 @@
+# On every push: build the app with ufbt for the current release firmware, and run the
+# brain against simulated players. The built .fap is attached to each run.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install ufbt and the release SDK
+        run: |
+          pip install ufbt
+          ufbt update --channel release
+      - name: Build
+        run: ufbt build
+      - name: The brain against simulated players
+        run: make -C tests CFLAGS=-Werror
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rock_paper_psychic
+          path: ~/.ufbt/build/*.fap
+          if-no-files-found: error
